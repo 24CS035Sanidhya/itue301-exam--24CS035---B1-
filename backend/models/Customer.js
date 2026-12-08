@@ -14,27 +14,27 @@ const customerSchema = new mongoose.Schema(
       lowercase: true,
       trim: true,
     },
-    passwordHash: {
+    password: {
       type: String,
       required: [true, 'Password is required.'],
       select: false,
     },
     phone: {
       type: String,
-      required: [true, 'Phone number is required.'],
       trim: true,
     },
     role: {
       type: String,
-      enum: ['customer', 'agent'],
+      enum: ['customer', 'agent', 'admin'],
       default: 'customer',
     },
   },
   {
     timestamps: true,
+    collection: 'Customer',
     toJSON: {
       transform(_doc, ret) {
-        delete ret.passwordHash;
+        delete ret.password;
         delete ret.__v;
         return ret;
       },

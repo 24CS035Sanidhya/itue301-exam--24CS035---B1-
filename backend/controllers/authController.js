@@ -46,13 +46,13 @@ export async function register(req, res, next) {
       });
     }
 
-    const passwordHash = await bcrypt.hash(password, 10);
+    const hashedPassword = await bcrypt.hash(password, 10);
 
     // Always force role: 'customer'; ignore any client-supplied role
     const customer = await Customer.create({
       name: name.trim(),
       email: normalizedEmail,
-      passwordHash,
+      password: hashedPassword,
       phone: phone.trim(),
       role: 'customer',
     });
@@ -90,7 +90,7 @@ export async function login(req, res, next) {
 
     const normalizedEmail = email.trim().toLowerCase();
     const customer = await Customer.findOne({ email: normalizedEmail }).select(
-      '+passwordHash'
+      '+password'
     );
 
     if (!customer) {
@@ -100,7 +100,7 @@ export async function login(req, res, next) {
       });
     }
 
-    const isMatch = await bcrypt.compare(password, customer.passwordHash);
+    const isMatch = await bcrypt.compare(password, customer.password);
     if (!isMatch) {
       return res.status(401).json({
         success: false,

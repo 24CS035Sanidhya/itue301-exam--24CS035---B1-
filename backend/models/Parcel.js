@@ -14,20 +14,19 @@ const parcelSchema = new mongoose.Schema(
   {
     trackingId: {
       type: String,
-      required: true,
+      required: [true, 'Tracking ID is required.'],
       unique: true,
       trim: true,
     },
     customerId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Customer',
-      required: true,
-      index: true,
+      required: [true, 'Customer reference is required.'],
     },
     originHubId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Hub',
-      required: true,
+      required: [true, 'Origin hub reference is required.'],
     },
     destinationCity: {
       type: String,
@@ -37,27 +36,27 @@ const parcelSchema = new mongoose.Schema(
     weightKg: {
       type: Number,
       required: [true, 'Weight in kg is required.'],
-      min: [0.1, 'Weight must be greater than 0.'],
+      min: [0.1, 'Weight must be at least 0.1 kg.'],
+      max: [30, 'Weight must not exceed 30 kg.'],
     },
     serviceType: {
       type: String,
       enum: ALLOWED_SERVICE_TYPES,
-      required: [true, 'Service type is required.'],
+      default: 'standard',
     },
     charge: {
       type: Number,
-      required: true,
-      min: 0,
+      min: [0, 'Charge cannot be negative.'],
     },
     status: {
       type: String,
       enum: PARCEL_STATUSES,
       default: 'booked',
-      index: true,
     },
   },
   {
     timestamps: true,
+    collection: 'Parcel',
     toJSON: {
       transform(_doc, ret) {
         delete ret.__v;
@@ -66,5 +65,7 @@ const parcelSchema = new mongoose.Schema(
     },
   }
 );
+
+parcelSchema.index({ customerId: 1, createdAt: -1 });
 
 export default mongoose.model('Parcel', parcelSchema);

@@ -12,12 +12,11 @@ const hubSchema = new mongoose.Schema(
       required: [true, 'Hub city is required.'],
       trim: true,
     },
-    code: {
+    pincode: {
       type: String,
+      required: [true, 'Pincode is required.'],
       trim: true,
-      uppercase: true,
-      unique: true,
-      sparse: true,
+      match: [/^\d{6}$/, 'Pincode must be exactly six numeric digits.'],
     },
     isOperational: {
       type: Boolean,
@@ -26,6 +25,7 @@ const hubSchema = new mongoose.Schema(
   },
   {
     timestamps: true,
+    collection: 'Hub',
     toJSON: {
       transform(_doc, ret) {
         delete ret.__v;

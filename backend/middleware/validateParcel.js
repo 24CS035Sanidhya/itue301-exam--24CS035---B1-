@@ -25,15 +25,17 @@ export default function validateParcel(req, res, next) {
   if (
     typeof weightKg !== 'number' ||
     !Number.isFinite(weightKg) ||
-    weightKg <= 0
+    weightKg < 0.1 ||
+    weightKg > 30
   ) {
     return res.status(400).json({
       success: false,
-      message: 'weightKg must be a positive number.',
+      message: 'weightKg must be a number between 0.1 and 30.',
     });
   }
 
-  if (!ALLOWED_SERVICE_TYPES.includes(serviceType)) {
+  const resolvedServiceType = serviceType ?? 'standard';
+  if (!ALLOWED_SERVICE_TYPES.includes(resolvedServiceType)) {
     return res.status(400).json({
       success: false,
       message: `serviceType must be one of: ${ALLOWED_SERVICE_TYPES.join(', ')}.`,

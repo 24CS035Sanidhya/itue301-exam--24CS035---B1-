@@ -7,17 +7,23 @@ export default function errorHandler(err, _req, res, _next) {
   }
 
   if (err.name === 'ValidationError') {
-    const firstMessage = Object.values(err.errors || {})[0]?.message;
+    const messages = Object.values(err.errors || {}).map(
+      (item) => item.message
+    );
     return res.status(400).json({
       success: false,
-      message: firstMessage || 'Validation failed.',
+      message: messages[0] || 'Validation failed.',
+      errors: messages,
     });
   }
 
   if (err.code === 11000) {
+    const duplicateField = Object.keys(err.keyPattern || {})[0];
     return res.status(409).json({
       success: false,
-      message: 'A record with the same unique value already exists.',
+      message: duplicateField
+        ? `A record with this ${duplicateField} already exists.`
+        : 'A record with the same unique value already exists.',
     });
   }
 
