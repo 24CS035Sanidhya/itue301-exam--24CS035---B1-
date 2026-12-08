@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import mongoose from 'mongoose';
 import parcelEvents from '../events/parcelEvents.js';
+import Customer from '../models/Customer.js';
 import Hub from '../models/Hub.js';
 import Parcel from '../models/Parcel.js';
 
@@ -65,7 +66,15 @@ export async function bookParcel(req, res, next) {
       }
     }
 
-    parcelEvents.emit('parcel:booked', parcel);
+    const customer = await Customer.findById(req.user.id)
+      .select('email')
+      .lean();
+
+    parcelEvents.emit('parcel-booked', {
+      trackingId: parcel.trackingId,
+      destinationCity: parcel.destinationCity,
+      customerEmail: customer?.email || 'unknown',
+    });
 
     return res.status(201).json({
       success: true,

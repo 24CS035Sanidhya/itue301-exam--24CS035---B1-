@@ -1,9 +1,22 @@
 import mongoose from 'mongoose';
+import cache, { HUBS_CACHE_KEY } from '../config/cache.js';
 import Hub from '../models/Hub.js';
 
 export async function getHubs(_req, res, next) {
   try {
-    const hubs = await Hub.find().sort({ city: 1, name: 1 });
+    const cachedHubs = cache.get(HUBS_CACHE_KEY);
+    if (cachedHubs) {
+      res.set('X-Cache', 'HIT');
+      return res.status(200).json({
+        success: true,
+        hubs: cachedHubs,
+      });
+    }
+
+    const hubs = await Hub.find().sort({ city: 1, name: 1 }).lean();
+    cache.set(HUBS_CACHE_KEY, hubs, 60);
+
+    res.set('X-Cache', 'MISS');
     return res.status(200).json({
       success: true,
       hubs,
@@ -43,6 +56,9 @@ export async function updateHubStatus(req, res, next) {
         message: 'Hub not found.',
       });
     }
+
+    // Invalidate cached hub list only after successful DB update
+    cache.del(HUBS_CACHE_KEY);
 
     return res.status(200).json({
       success: true,

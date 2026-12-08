@@ -158,3 +158,48 @@ Running `npm run seed` multiple times uses `$setOnInsert` with `upsert: true`, s
 ### Capturing Evidence in MongoDB Compass / Atlas for Your Report
 1. **Error Response Evidence:** In Postman or Thunder Client, send a `POST /api/v1/parcels` request with `weightKg: 35` (or an invalid `originHubId`), or send a duplicate `POST /api/v1/auth/register` request, and screenshot the formatted `400` / `409` JSON response.
 2. **Saved Parcel Document Evidence:** Open **MongoDB Compass** (connected to `mongodb://127.0.0.1:27017`), expand the `swiftparcel` database, open the **`Parcel`** collection, and screenshot a saved parcel document showing `trackingId`, `customerId` (`ObjectId`), `originHubId` (`ObjectId`), server-computed `charge`, `status`, `createdAt`, and `updatedAt`, plus the **Indexes** tab showing `{ customerId: 1, createdAt: -1 }`.
+
+---
+
+## Performance Caching & Event-Driven Notifications (Task 5)
+
+### Hub Caching (`node-cache`, 60 s TTL, key `hubs:all`)
+
+**Measurement method:** Local Express server (`PORT=5057`) connected to local MongoDB (`swiftparcel_test`). Between each MISS/HIT pair, an authenticated agent called `PATCH /api/v1/hubs/:id` to invalidate `hubs:all`, and client round-trip times were recorded using `performance.now()`.
+
+| Request | Cache result | Response time |
+| --- | --- | --- |
+| 1 | MISS | `4.07 ms` |
+| 2 | HIT | `1.47 ms` |
+| 3 | MISS | `2.91 ms` |
+| 4 | HIT | `1.29 ms` |
+| 5 | MISS | `2.86 ms` |
+| 6 | HIT | `1.02 ms` |
+
+- **Average MISS time:** `3.28 ms`
+- **Average HIT time:** `1.26 ms`
+- **Interpretation:** Cache hits were roughly 2.6× faster than cache misses because `HIT` responses are served directly from process memory without querying MongoDB.
+
+**Cache Invalidation Evidence:** Calling `PATCH /api/v1/hubs/:id` as an agent updates the document in MongoDB and invokes `cache.del('hubs:all')`; the very next `GET /api/v1/hubs` returned `X-Cache: MISS` with the updated `isOperational` value, and the following `GET /api/v1/hubs` returned `X-Cache: HIT`.
+
+### Asynchronous `parcel-booked` Notification
+
+Captured server console output from a live `POST /api/v1/parcels` request:
+```text
+[NOTIFY] start 2026-12-08T09:22:02.728Z — SMS for SP17967217227252803 to cust5@swiftparcel.test (Pune)
+[POST] [/api/v1/parcels] [201] [5 ms]
+[NOTIFY] done 2026-12-08T09:22:04.740Z — SMS delivered for SP17967217227252803
+```
+
+**Why EventEmitter does not block the HTTP response:** `parcelEvents.emit('parcel-booked', ...)` invokes the listener synchronously up to its `await new Promise((resolve) => setTimeout(resolve, 2000))` timer, which schedules the remainder of the listener on the Node.js event loop and returns control immediately to `bookParcel`. Because `bookParcel` does not `await` the listener, Express sends HTTP `201` in `5 ms` while the simulated 2-second SMS completes in the background.
+
+### Scaling Analysis (3 Instances Behind a Load Balancer)
+
+In the current single-process exam setup, `node-cache` and `ParcelEventEmitter` live inside one Node.js process, which breaks under three load-balanced instances: each instance maintains its own separate `node-cache`, so invalidating `hubs:all` on one server leaves stale data on the other two, and an in-process `EventEmitter` cannot share events across instances and loses pending 2-second notifications if a process restarts. For a stateless, horizontally scalable production architecture, replace `node-cache` with a shared external cache such as **Redis** (so all instances read and invalidate the same `hubs:all` key) and replace the in-process `EventEmitter` with a durable message broker or queue such as **RabbitMQ** (so notification jobs survive process restarts and can be processed by dedicated workers).
+
+### Examination Report Screenshot Checklist
+
+- [ ] Postman screenshot of `GET /api/v1/hubs` showing `X-Cache: MISS` and response time.
+- [ ] Postman screenshot of `GET /api/v1/hubs` showing `X-Cache: HIT` and faster response time.
+- [ ] Postman screenshot of `PATCH /api/v1/hubs/:id` followed by `GET /api/v1/hubs` showing `X-Cache: MISS` with updated `isOperational`.
+- [ ] Terminal console screenshot showing `[NOTIFY] start`, `[POST] [/api/v1/parcels] [201]`, and `[NOTIFY] done` ~2 seconds later.
